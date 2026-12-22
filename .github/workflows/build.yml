@@ -1,11 +1,19 @@
+
 name: Build APK
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      -  run: unzip -qo "*.zip"
+      - name: Open the project zip
+        run: |
+          ZIP=$(ls bcl-project*.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP" ]; then echo "::error::Upload bcl-project.zip to the main page of the repository"; exit 1; fi
+          unzip -q "$ZIP" -d src
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -13,9 +21,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle assembleDebug --no-daemon
-        working-directory: BCL-Android
+      - name: Restore signing key
+        working-directory: src/BCL-Android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the secrets KEYSTORE_BASE64 and KEYSTORE_PASSWORD"; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > bcl-release.keystore
+      - run: gradle assembleRelease --no-daemon
+        working-directory: src/BCL-Android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: BCL-apk
-          path: BCL-Android/app/build/outputs/apk/debug/app-debug.apk
+          path: src/BCL-Android/app/build/outputs/apk/release/app-release.apk
