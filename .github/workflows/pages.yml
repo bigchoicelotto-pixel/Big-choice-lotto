@@ -6,20 +6,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: pages
+  group: pages-branch
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Take index.html from the newest project zip
@@ -27,13 +22,14 @@ jobs:
           ZIP=$(ls bcl-project*.zip | head -n 1)
           mkdir -p src site
           unzip -q "$ZIP" -d src
-          cp src/BCL-Android/app/src/main/assets/index.html site/index.html
-          for f in src/BCL-Android/app/src/main/assets/*; do
-            [ "$(basename "$f")" = "index.html" ] || cp -r "$f" site/ 2>/dev/null || true
-          done
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          cp -r src/BCL-Android/app/src/main/assets/. site/
+          touch site/.nojekyll
+      - name: Publish to the gh-pages branch
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish website"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
